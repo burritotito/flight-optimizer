@@ -10,3 +10,4 @@ logs/
 output/*.json
 !output/.gitkeep
 .DS_Store
+dist/

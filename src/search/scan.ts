@@ -54,7 +54,16 @@ export interface ProviderStatus {
   successfulCalls: number;
 }
 
+export interface Verification {
+  leg: string;
+  flightlistEur: number;
+  serpapiSameItineraryEur: number | null;
+  serpapiCheapestOnRouteDateEur: number | null;
+  status: string;
+}
+
 export interface ScanOutput {
+  verification?: Verification[];
   runId: string;
   mode: ScanMode;
   synthetic: boolean;
@@ -140,6 +149,7 @@ export async function runScan(cfg: Config, opts: ScanOptions, repo: Repository):
     const r = await runSerpApi(ctx, opts, calendar, dryRunPlan);
     providers.push(r.status);
     out.serpapi = { account: r.account, budget: r.budget?.summary() ?? null, preflight: r.preflight };
+    out.verification = r.verification;
     serp = r.provider;
     budget = r.budget;
   }
@@ -184,6 +194,7 @@ export async function runScan(cfg: Config, opts: ScanOptions, repo: Repository):
       baseline: all.filter((q) => q.role === 'baseline').length,
     },
     dryRunPlan: opts.dryRun ? dryRunPlan : undefined,
+    verification: out.verification ?? [],
   };
   if (!opts.dryRun) {
     repo.saveCombinations(runId, combos);
@@ -198,7 +209,12 @@ export async function runScan(cfg: Config, opts: ScanOptions, repo: Repository):
 }
 
 function evaluate(ctx: Ctx) {
-  const all = [...ctx.quotes.values()];
+  return evaluateQuoteSet(ctx.cfg, [...ctx.quotes.values()]);
+}
+
+/** Join + baseline + savings over any set of observed quotes (used by scans and by preliminary reports). */
+export function evaluateQuoteSet(cfg: Config, all: FlightQuote[]) {
+  const ctx = { cfg };
   const a = all.filter((q) => q.role === 'leg_a');
   const b = all.filter((q) => q.role === 'leg_b');
   const base = all.filter((q) => q.role === 'baseline' || (q.role === 'leg_a' && ctx.cfg.trip.destination_airports.includes(q.destination)));
@@ -376,6 +392,7 @@ async function runSerpApi(ctx: Ctx, opts: ScanOptions, calendar: CalendarQuote[]
     budget: null as MeteredBudget | null,
     provider: null as SerpApiProvider | null,
     preflight: '',
+    verification: [] as Verification[],
   };
   const key = process.env.SERPAPI_API_KEY?.trim();
   const envAuth = process.env.SERPAPI_AUTH;
@@ -487,8 +504,19 @@ async function runSerpApi(ctx: Ctx, opts: ScanOptions, calendar: CalendarQuote[]
   };
 
   // Phase 1 — calendar grid over exact airport pairs.
-  log.info(`SerpApi: ${tasks.length} calendar requests planned (cap ${Math.min(budget.categoryCap('calendar'), bp.runCap)})`);
-  for (const t of tasks) {
+  // Alternate origins (EIN) only where FlightList observed a viable itinerary for that route.
+  const [primaryOrigin] = allOrigins(cfg);
+  const seen = [...ctx.quotes.values()];
+  const viableAlt = (t: RouteTask) =>
+    t.origins[0] === primaryOrigin ||
+    t.role === 'leg_b' ||
+    seen.some((q) => q.origin === t.origins[0] && q.role === t.role && (t.role === 'baseline' ? cfg.trip.destination_airports.includes(q.destination) : cityIndex(cfg).get(q.destination)?.city === t.city));
+  const inScope = (t: RouteTask) => t.role === 'baseline' || t.priority <= pc.serpapi_calendar_max_priority;
+  const calTasks = tasks.filter((t) => viableAlt(t) && inScope(t));
+  for (const t of tasks.filter((x) => inScope(x) && !viableAlt(x)))
+    ctx.coverage.push({ provider: 'serpapi', engine: 'google_flights_calendar', task: t.key, role: t.role, city: t.city, route: `${t.origins[0]}→${t.destinations[0]}`, window: `${t.dateFrom}..${t.dateTo}`, status: 'skipped_no_viable_route', results: 0, totalAvailable: null, truncated: false, cache: 'n/a', note: 'FlightList found no itinerary for this alternate-origin route' });
+  log.info(`SerpApi: ${calTasks.length} calendar requests planned (${tasks.length - calTasks.length} alternate-origin routes skipped as non-viable); cap ${Math.min(budget.categoryCap('calendar'), bp.runCap)}`);
+  for (const t of calTasks) {
     const q = taskQuery(cfg, t);
     const r = await call('calendar', `cal ${t.key}`, () => provider.searchCalendar!(q), t, q);
     if (r?.observations.length) {
@@ -496,6 +524,38 @@ async function runSerpApi(ctx: Ctx, opts: ScanOptions, calendar: CalendarQuote[]
       ctx.repo.saveCalendar(ctx.runId, r.observations as CalendarQuote[]);
     }
     if (halted) break;
+  }
+
+  // Phase 1b — independent verification of the cheapest FlightList combinations (exact leg route + date).
+  if (!halted && budget.remaining('exact') > 0) {
+    const flCombos = evaluateQuoteSet(cfg, [...ctx.quotes.values()].filter((q) => q.provider === 'flightlist')).combos;
+    const top = diverseTop([...flCombos].sort((x, y) => x.travelCostMinor - y.travelCostMinor), pc.serpapi_verify_top_combinations, 2);
+    const legs = new Map<string, FlightQuote>();
+    for (const c of top) for (const l of [c.legA, c.legB]) legs.set(`${l.role}|${l.origin}|${l.destination}|${l.departLocal?.slice(0, 10)}`, l);
+    log.info(`SerpApi: verifying ${top.length} cheapest FlightList combinations via ${legs.size} exact-date searches`);
+    for (const [, l] of legs) {
+      if (budget.remaining('exact') <= 0 || halted) break;
+      const date = l.departLocal!.slice(0, 10);
+      const t: RouteTask = {
+        key: `VERIFY:${l.origin}>${l.destination}`, role: l.role, city: cityIndex(cfg).get(l.role === 'leg_a' ? l.destination : l.origin)?.city ?? null, priority: 0,
+        origins: [l.origin], destinations: [l.destination], dateFrom: date, dateTo: date,
+        maxStops: cfg.trip.max_internal_connections_per_leg,
+        maxDurationHours: l.role === 'leg_b' ? cfg.trip.max_regional_elapsed_hours : cfg.trip.max_longhaul_elapsed_hours,
+      };
+      const q = taskQuery(cfg, t);
+      const r = await call('exact', `verify ${t.key} ${date}`, () => provider.searchItineraries(q), t, q);
+      if (!r) continue;
+      addQuotes(ctx, r.observations as FlightQuote[]);
+      const match = (r.observations as FlightQuote[]).find((o) => o.fingerprint === l.fingerprint);
+      const cheapest = (r.observations as FlightQuote[]).reduce<FlightQuote | null>((m, o) => (!m || o.price.minor < m.price.minor ? o : m), null);
+      res.verification.push({
+        leg: `${l.origin}→${l.destination} ${l.departLocal} ${l.flightNumbers.join('+')}`,
+        flightlistEur: l.price.minor / 100,
+        serpapiSameItineraryEur: match ? match.price.minor / 100 : null,
+        serpapiCheapestOnRouteDateEur: cheapest ? cheapest.price.minor / 100 : null,
+        status: r.status,
+      });
+    }
   }
 
   // Phase 2 — exact-date itineraries for the most promising (route, date) pairs.

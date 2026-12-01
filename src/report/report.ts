@@ -43,6 +43,13 @@ export function renderMarkdown(r: ScanOutput, cfg: Config): string {
   out.push(`- SerpApi preflight: ${r.serpapi.preflight}`);
   if (r.serpapi.budget) out.push(`- SerpApi budget: ${JSON.stringify(r.serpapi.budget)}`);
 
+  if (r.verification?.length) {
+    out.push('\n## Independent verification of FlightList legs (SerpApi / Google Flights)\n');
+    out.push('| leg | FlightList € | SerpApi same itinerary € | SerpApi cheapest on route/date € | status |\n|---|---|---|---|---|');
+    for (const v of r.verification) out.push(`| ${v.leg} | ${v.flightlistEur} | ${v.serpapiSameItineraryEur ?? 'not found'} | ${v.serpapiCheapestOnRouteDateEur ?? '—'} | ${v.status} |`);
+    out.push('\n_Different sellers/fare brands can legitimately differ; Google Flights search prices exclude checked bags, FlightList prices include 1 requested bag._');
+  }
+
   out.push('\n## Baseline (conventional through-tickets)\n');
   const origins = [...new Set([...t.origin_airports, ...t.optional_origin_airports])];
   for (const o of origins) {

@@ -4,6 +4,7 @@
  *   scan     --mode fixture|flightlist|serpapi|hybrid [--dry-run] [--allow-metered] [--max-metered-requests N]
  *            [--max-flightlist-calls N] [--no-refresh] [--config path] [--serpapi-auth query|mcp]
  *            [--unverified-quota-cap N]   (MCP only: cap when the quota cannot be verified; check your dashboard first)
+ *   prelim   [--hours 12]  preliminary report from cached observations (no provider calls; safe during a scan)
  *   report   re-print the latest saved report
  *   export   --format csv|json  (writes the latest scan export to stdout)
  *   preflight  check provider reachability and SerpApi quota (free calls only)
@@ -12,7 +13,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 
 import { join, resolve } from 'node:path';
 import { loadConfig, type Config } from './config.js';
 import { Repository } from './db/repository.js';
-import { runScan, type ScanMode } from './search/scan.js';
+import { evaluateQuoteSet, runScan, type ScanMode, type ScanOutput } from './search/scan.js';
+import { applySavings, splitAndRank } from './search/rank.js';
+import { configHash } from './config.js';
 import { renderMarkdown, toCsv, toJson } from './report/report.js';
 import { ScanLock } from './util/lock.js';
 import { log } from './util/log.js';
@@ -93,6 +96,40 @@ async function main() {
     } finally {
       repo.close();
       if (!dryRun) lock.release();
+    }
+    return;
+  }
+
+  if (cmd === 'prelim') {
+    // Preliminary report from cached observations; makes NO provider calls and is safe while a scan runs.
+    const hours = Number(a.hours ?? 12);
+    const since = new Date(Date.now() - hours * 3600_000).toISOString();
+    const repo = new Repository(join(dataDir, 'optimizer.sqlite'));
+    try {
+      const quotes = repo.recentQuotes(since);
+      const reqs = repo.requestsSince(since);
+      const { combos, join: j, baselines } = evaluateQuoteSet(cfg, quotes);
+      const now = new Date().toISOString();
+      const r: ScanOutput = {
+        runId: `prelim-${now.slice(0, 16).replace(/[:T]/g, '')}`, mode: 'hybrid', synthetic: false, configHash: configHash(cfg), startedAt: since, finishedAt: now,
+        combos, joinStats: { rejections: j.rejections, pairsConsidered: j.pairsConsidered }, baselines, ranked: splitAndRank(combos),
+        coverage: reqs.filter((x) => x.engine !== 'search_locations').map((x) => ({
+          provider: x.provider, engine: x.engine, task: x.label ?? '', role: x.role ?? '', city: null, route: x.label ?? '', window: x.requested_at.slice(0, 16),
+          status: x.status, results: x.result_count ?? 0, totalAvailable: x.total_available, truncated: !!x.truncated, cache: x.cache, note: x.errors ?? undefined,
+        })),
+        providers: [...new Set(quotes.map((q) => q.provider))].map((p) => ({ provider: p, state: 'used' as const, detail: `PRELIMINARY: cached observations from the last ${hours} h; scan may still be running; finalists not yet refreshed`, calls: reqs.filter((x) => x.provider === p).length, cacheHits: 0, successfulCalls: 0 })),
+        serpapi: { account: null, budget: null, preflight: 'n/a (preliminary report from cache)' }, calendar: [],
+        refresh: { attempted: 0, refreshed: 0, changedPrice: 0, unavailable: 0, stale: 0, notes: ['preliminary: no refresh yet'] }, sellerOptions: [],
+        quotesSeen: { leg_a: quotes.filter((q) => q.role === 'leg_a').length, leg_b: quotes.filter((q) => q.role === 'leg_b').length, baseline: quotes.filter((q) => q.role === 'baseline').length },
+      };
+      applySavings(combos, baselines);
+      mkdirSync(outDir, { recursive: true });
+      const md = renderMarkdown(r, cfg).replace('# Asia Flight Optimizer', '# PRELIMINARY — Asia Flight Optimizer');
+      writeFileSync(join(outDir, 'preliminary.md'), md);
+      writeFileSync(join(outDir, 'preliminary.csv'), toCsv(r));
+      console.log(md);
+    } finally {
+      repo.close();
     }
     return;
   }

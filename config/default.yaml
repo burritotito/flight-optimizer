@@ -82,11 +82,15 @@ providers:
   serpapi_hourly_limit: 50
   max_metered_requests_per_run: 220 # one-time comprehensive free-tier scan
   reserve_requests: 30
-  serpapi_allocation: # ceilings, not targets (SPEC §8)
-    calendar: 72
-    exact: 110
-    refresh: 28
-    diagnostics: 10
+  # Category ceilings for the INITIAL run (user instruction 2026-12-01: start with max 100 credits, expand only if justified).
+  # SPEC's full 220-credit profile was calendar 72 / exact 110 / refresh 28 / diagnostics 10.
+  serpapi_allocation:
+    calendar: 45 # AMS baseline + AMS->mainland China + China->Tokyo (38), viable EIN routes
+    exact: 45 # verify cheapest FlightList combos first, then calendar-promising pairs, then baseline
+    refresh: 6
+    diagnostics: 4
+  serpapi_calendar_max_priority: 1 # 1 = mainland China only (Seoul/Taipei/HK are covered by FlightList + verification)
+  serpapi_verify_top_combinations: 10
   serpapi_arrival_offset_days: [0, 1, 2] # heuristic calendar pairing only (SPEC §6)
   serpapi_max_exact_per_city: 8
   serpapi_cache_ttl_hours: 6

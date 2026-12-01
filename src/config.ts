@@ -81,6 +81,8 @@ export const ConfigSchema = z
       }),
       serpapi_arrival_offset_days: z.array(z.number().int().min(0).max(3)),
       serpapi_max_exact_per_city: z.number().int().min(1),
+      serpapi_verify_top_combinations: z.number().int().min(0).default(10),
+      serpapi_calendar_max_priority: z.number().int().min(1).max(3).default(3),
       serpapi_cache_ttl_hours: z.number().min(0),
     }),
     monitoring: z.object({

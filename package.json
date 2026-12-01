@@ -10,12 +10,14 @@
   "scripts": {
     "scan": "NODE_USE_ENV_PROXY=1 tsx src/cli.ts scan",
     "report": "tsx src/cli.ts report",
+    "prelim": "tsx src/cli.ts prelim",
     "export": "tsx src/cli.ts export",
     "preflight": "NODE_USE_ENV_PROXY=1 tsx src/cli.ts preflight",
     "cli": "NODE_USE_ENV_PROXY=1 tsx src/cli.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "bundle": "bash scripts/bundle.sh"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

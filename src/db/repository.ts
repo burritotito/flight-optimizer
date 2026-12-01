@@ -177,6 +177,27 @@ export class Repository {
       .all(fingerprint) as never;
   }
 
+  /** Latest live (non-synthetic) observation per provider+fingerprint+role since `sinceIso`. */
+  recentQuotes(sinceIso: string): FlightQuote[] {
+    const rows = this.db
+      .prepare('SELECT quote_json FROM price_observations WHERE synthetic = 0 AND observed_at >= ? ORDER BY observed_at')
+      .all(sinceIso) as { quote_json: string }[];
+    const m = new Map<string, FlightQuote>();
+    for (const r of rows) {
+      const q = JSON.parse(r.quote_json) as FlightQuote;
+      m.set(`${q.provider}|${q.role}|${q.fingerprint}`, q);
+    }
+    return [...m.values()];
+  }
+
+  requestsSince(sinceIso: string): (RequestRow & { run_id: string })[] {
+    return this.db
+      .prepare(
+        'SELECT run_id, provider, engine, role, label, params_hash, requested_at, status, cache, metered, result_count, total_available, truncated, errors FROM search_requests WHERE requested_at >= ? ORDER BY id',
+      )
+      .all(sinceIso) as never;
+  }
+
   close() {
     this.db.close();
   }
