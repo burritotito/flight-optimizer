@@ -1,0 +1,104 @@
+# Asia Flight Optimizer — editable working assumptions (see SPEC.md §2).
+# None of these dates are user-confirmed requirements; edit freely. Nothing here is a secret.
+trip:
+  origin_airports: [AMS]
+  optional_origin_airports: [EIN] # only alternate origin; included in the full scan
+  destination_airports: [NRT, HND]
+  departure_start: '2026-12-20'
+  departure_end: '2026-12-29'
+  arrival_deadline: '2026-12-31' # Tokyo local date; later arrivals are rejected
+  optional_return_start: '2027-01-10' # not scanned unless explicitly requested
+  optional_return_end: '2027-01-31'
+  adults: 1
+  cabin: economy
+  currency: EUR
+  market: NL
+  locale: en
+  carry_on_required: true
+  checked_bags: 1
+  desired_checked_bag_kg: 23
+  stopover_nights_min: 1
+  stopover_nights_max: 3
+  min_stopover_hours: 18
+  max_stopover_hours: 96
+  allow_stopover_airport_change: true
+  allow_same_day_separate_tickets: false
+  allow_self_transfer_within_leg: false # provider-reported self-transfers are rejected unless true
+  max_longhaul_elapsed_hours: 32
+  max_regional_elapsed_hours: 12
+  max_internal_connections_per_leg: 1
+  baseline_max_stops: 2 # conventional through-ticket baseline may have up to 2 connections
+  preferred_stopover_region: mainland_china
+
+budget:
+  alert_airfare_eur: 550
+  alert_total_trip_eur: 650
+  optional_roundtrip_airfare_eur: 950
+  hotel_nightly_estimate_eur: 30
+  local_transport_estimate_eur: 25 # per stopover, estimate only
+  food_daily_estimate_eur: 15 # shown separately (optional full budget)
+  tokyo_airport_transfer_estimate_eur: 0 # same for baseline and stopover routes, so it cancels out
+  # Estimates used ONLY in the "estimated trip cost" ranking when a provider gives no bag information.
+  # They are labelled as estimates; the airfare ranking never includes them.
+  checked_bag_fee_estimate_eur:
+    longhaul: 70
+    regional: 40
+  # Origin positioning (ground travel to the departure airport). null = not set -> cost shown as partial.
+  # Do not assume a fare: fill in your own estimate if you want it included.
+  origin_positioning_estimate_eur:
+    AMS: 0
+    EIN: null
+
+stopover_cities:
+  # priority 1 = mainland China (preferred), 2 = alternatives, 3 = optional (disabled until budget check)
+  - { city: Beijing, region: mainland_china, priority: 1, airports: [PEK, PKX], airport_change_buffer_hours: 4, airport_change_cost_eur: 20 }
+  - { city: Shanghai, region: mainland_china, priority: 1, airports: [PVG, SHA], airport_change_buffer_hours: 3, airport_change_cost_eur: 15 }
+  - { city: Xiamen, region: mainland_china, priority: 1, airports: [XMN] }
+  - { city: Guangzhou, region: mainland_china, priority: 1, airports: [CAN] }
+  - { city: Shenzhen, region: mainland_china, priority: 1, airports: [SZX] }
+  - { city: Chengdu, region: mainland_china, priority: 1, airports: [TFU, CTU], airport_change_buffer_hours: 3, airport_change_cost_eur: 15 }
+  - { city: Chongqing, region: mainland_china, priority: 1, airports: [CKG] }
+  - { city: Hangzhou, region: mainland_china, priority: 1, airports: [HGH] }
+  - { city: Qingdao, region: mainland_china, priority: 1, airports: [TAO] }
+  - { city: Seoul, region: korea, priority: 2, airports: [ICN, GMP], airport_change_buffer_hours: 3, airport_change_cost_eur: 10 }
+  - { city: Taipei, region: taiwan, priority: 2, airports: [TPE, TSA], airport_change_buffer_hours: 3, airport_change_cost_eur: 10 }
+  - { city: Hong Kong, region: hong_kong, priority: 2, airports: [HKG] }
+  - { city: Nanjing, region: mainland_china, priority: 3, airports: [NKG], enabled: false }
+  - { city: Fuzhou, region: mainland_china, priority: 3, airports: [FOC], enabled: false }
+  - { city: Wuhan, region: mainland_china, priority: 3, airports: [WUH], enabled: false }
+  - { city: Xi'an, region: mainland_china, priority: 3, airports: [XIY], enabled: false }
+  - { city: Kunming, region: mainland_china, priority: 3, airports: [KMG], enabled: false }
+
+providers:
+  flightlist_enabled: true
+  flightlist_url: https://www.flightlist.io/mcp
+  flightlist_max_calls_per_run: 450 # free, but shared rate limit: be polite
+  flightlist_min_interval_ms: 1500 # concurrency 1, pause between calls
+  flightlist_cache_ttl_hours: 6 # identical queries within this window are served from the local cache
+  flightlist_split_truncated_windows: true # a window returning 10 of N results is re-queried day by day
+  flightlist_refresh_finalists: 15
+  serpapi_enabled: false # enable after setting SERPAPI_API_KEY in .env
+  serpapi_monthly_limit: 250
+  serpapi_hourly_limit: 50
+  max_metered_requests_per_run: 220 # one-time comprehensive free-tier scan
+  reserve_requests: 30
+  serpapi_allocation: # ceilings, not targets (SPEC §8)
+    calendar: 72
+    exact: 110
+    refresh: 28
+    diagnostics: 10
+  serpapi_arrival_offset_days: [0, 1, 2] # heuristic calendar pairing only (SPEC §6)
+  serpapi_max_exact_per_city: 8
+  serpapi_cache_ttl_hours: 6
+
+monitoring:
+  enabled: false # recurring monitoring intentionally disabled
+  timezone: Europe/Amsterdam
+  proposed_interval_hours: 6
+  min_price_drop_eur: 40
+  alert_cooldown_hours: 12
+
+output:
+  top_n: 20
+  data_dir: data
+  output_dir: output

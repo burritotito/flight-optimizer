@@ -1,0 +1,17 @@
+{
+  "_note": "SYNTHETIC values in the structuredContent shape observed from the live FlightList MCP on 2026-12-01",
+  "search": "Amsterdam (AMS) → Xiamen (XMN)",
+  "currency": "EUR",
+  "flights_found": 31,
+  "prices_fetched_at": "2026-12-01T17:20:59+00:00",
+  "flights": [
+    { "price": 501, "currency": "EUR", "from": { "airport": "AMS", "city": "Amsterdam" }, "to": { "airport": "XMN", "city": "Xiamen" },
+      "outbound": { "departs": "2026-12-25T10:20", "arrives": "2026-12-26T11:55", "duration_minutes": 1115, "stops": 1,
+        "via": [{ "airport": "LHR", "city": "London", "layover_minutes": 320 }], "airlines": ["ZZ", "YY"], "flights": ["ZZ 1005", "YY 822"] },
+      "book_url": "https://example.invalid/synthetic-a" },
+    { "price": 520, "currency": "EUR", "from": { "airport": "AMS", "city": "Amsterdam" }, "to": { "airport": "XMN", "city": "Xiamen" },
+      "outbound": { "departs": "2026-12-24T20:30", "arrives": "2026-12-25T14:20", "duration_minutes": 650, "stops": 0, "airlines": ["ZZ"], "flights": ["ZZ 812"] },
+      "book_url": "https://example.invalid/synthetic-b" }
+  ],
+  "see_all_url": "https://example.invalid/synthetic-all"
+}

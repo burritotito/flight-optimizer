@@ -1,0 +1,20 @@
+{
+  "_note": "SYNTHETIC values in the documented google_flights shape",
+  "search_metadata": { "id": "synthetic", "status": "Success", "created_at": "2026-12-01 12:00:00 UTC", "google_flights_url": "https://example.invalid/gf" },
+  "best_flights": [
+    { "flights": [ { "departure_airport": { "id": "XMN", "time": "2026-12-26 14:00" }, "arrival_airport": { "id": "NRT", "time": "2026-12-26 18:40" },
+        "duration": 220, "airline": "Synthetic Air", "flight_number": "ZZ 819", "extensions": ["Carry-on bag included"] } ],
+      "total_duration": 220, "price": 130, "type": "One way", "booking_token": "tok-best" }
+  ],
+  "other_flights": [
+    { "flights": [ { "departure_airport": { "id": "XMN", "time": "2026-12-26 09:00" }, "arrival_airport": { "id": "NRT", "time": "2026-12-26 13:30" },
+        "duration": 210, "airline": "Synthetic Air", "flight_number": "ZZ 8051" } ],
+      "total_duration": 210, "price": 99, "booking_token": "tok-other" },
+    { "flights": [
+        { "departure_airport": { "id": "XMN", "time": "2026-12-26 07:00" }, "arrival_airport": { "id": "PVG", "time": "2026-12-26 09:00" }, "duration": 120, "airline": "A", "flight_number": "AA 1" },
+        { "departure_airport": { "id": "SHA", "time": "2026-12-26 14:00" }, "arrival_airport": { "id": "HND", "time": "2026-12-26 17:50" }, "duration": 170, "airline": "B", "flight_number": "BB 2" } ],
+      "layovers": [ { "duration": 300, "name": "Pudong", "id": "PVG" } ],
+      "extensions": ["Self transfer"], "total_duration": 590, "price": 80 },
+    { "flights": [ { "departure_airport": { "id": "XMN", "time": "2026-12-26 10:00" }, "arrival_airport": { "id": "NRT", "time": "2026-12-26 14:00" } } ] }
+  ]
+}
