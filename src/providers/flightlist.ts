@@ -89,7 +89,7 @@ export class FlightListProvider implements FlightProvider {
 
   private async callTool(name: string, args: Record<string, unknown>): Promise<{ status: SearchStatus; result?: Awaited<ReturnType<Client['callTool']>>; error?: string }> {
     await this.connect();
-    const maxRetries = this.opts.maxRetries ?? 3;
+    const maxRetries = this.opts.maxRetries ?? 4;
     for (let attempt = 0; ; attempt++) {
       const wait = this.lastCallAt + this.opts.minIntervalMs - Date.now();
       if (wait > 0) await sleep(wait);

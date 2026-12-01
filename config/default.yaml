@@ -73,7 +73,7 @@ providers:
   flightlist_enabled: true
   flightlist_url: https://www.flightlist.io/mcp
   flightlist_max_calls_per_run: 450 # free, but shared rate limit: be polite
-  flightlist_min_interval_ms: 1500 # concurrency 1, pause between calls
+  flightlist_min_interval_ms: 3000 # concurrency 1, pause between calls (shared limit throttled at 1.5 s)
   flightlist_cache_ttl_hours: 6 # identical queries within this window are served from the local cache
   flightlist_split_truncated_windows: true # a window returning 10 of N results is re-queried day by day
   flightlist_refresh_finalists: 15
