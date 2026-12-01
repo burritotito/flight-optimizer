@@ -113,6 +113,17 @@ describe('budget and safety', () => {
     expect(waits.length).toBe(1);
     expect(waits[0]).toBeGreaterThan(3_500_000);
   });
+  it('refresh/booking calls are charged once, to the refresh category, even when exact is exhausted (regression)', async () => {
+    const { SerpApiProvider } = await import('../../src/providers/serpapi.js');
+    const b = new MeteredBudget({ ...plan(250), allocation: { calendar: 0, exact: 0, refresh: 2, diagnostics: 0 } }, () => 0, async () => {});
+    const fetchImpl = (async () => new Response(JSON.stringify({ search_metadata: { status: 'Success' }, booking_options: [] }), { status: 200 })) as unknown as typeof fetch;
+    const p = new SerpApiProvider({ apiKey: 'k123456789', gl: 'nl', hl: 'en', fetchImpl, gate: async (_e, label) => b.acquire(b.category, label) });
+    b.category = 'refresh';
+    const quote = { origin: 'HKG', destination: 'NRT', departLocal: '2026-12-27T01:10', price: { minor: 1, currency: 'EUR' }, fingerprint: 'f', providerRefs: { bookingToken: 't' } };
+    await p.getBookingOptions(quote as never);
+    expect(b.usedIn('refresh')).toBe(1);
+    expect(b.total).toBe(1);
+  });
   it('scan lock prevents overlapping scans', () => {
     const dir = mkdtempSync(join(tmpdir(), 'lock-'));
     const l1 = new ScanLock(dir);

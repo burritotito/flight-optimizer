@@ -51,6 +51,8 @@ export class MeteredBudget {
   private stamps: number[] = [];
   total = 0;
   refunds = 0;
+  /** Category charged by the provider gate for the next metered call (set by the phase making the call). */
+  category: MeterCategory = 'calendar';
 
   constructor(
     readonly plan: BudgetPlan,

@@ -421,10 +421,9 @@ async function runSerpApi(ctx: Ctx, opts: ScanOptions, calendar: CalendarQuote[]
     hl: cfg.trip.locale,
     gate: async (engine, label) => {
       if (!budget) throw new BudgetExceededError('no budget');
-      await budget.acquire(currentCategory, label);
+      await budget.acquire(budget.category, label);
     },
   });
-  let currentCategory: MeterCategory = 'calendar';
   // Preflight: Account API is free and does not count toward quota.
   const acct = await provider.account();
   if ((acct.status !== 'ok' || !acct.account) && authMode === 'mcp' && opts.unverifiedQuotaCap !== undefined && opts.unverifiedQuotaCap > 0) {
@@ -481,7 +480,7 @@ async function runSerpApi(ctx: Ctx, opts: ScanOptions, calendar: CalendarQuote[]
       return local;
     }
     if (halted) return null;
-    currentCategory = cat;
+    budget!.category = cat;
     let r: SearchResult<T>;
     try {
       r = await fn();
@@ -746,7 +745,7 @@ async function refreshFinalists(
       record(ctx, t, q, r, 'flightlist', 'finalist refresh');
     } else if (l0.provider === 'serpapi' && serp && budget && budget.remaining('refresh') > 0) {
       try {
-        await budget.acquire('refresh', t.key);
+        budget.category = 'refresh'; // charged once, by the provider gate
         r = await serp.searchItineraries({ ...q, noCache: true });
         record(ctx, t, q, r, 'serpapi', 'finalist refresh');
       } catch (e) {
@@ -784,12 +783,14 @@ async function refreshFinalists(
       for (const l of [c.legA, c.legB]) {
         const cur = [...ctx.quotes.values()].find((x) => x.fingerprint === l.fingerprint && x.provider === 'serpapi' && x.providerRefs.bookingToken);
         if (!cur || budget.remaining('refresh') <= 0 || out.sellerOptions.some((s) => s.fingerprint === cur.fingerprint)) continue;
+        budget.category = 'refresh';
+        let r: SearchResult<SellerQuote>;
         try {
-          await budget.acquire('refresh', `booking ${cur.fingerprint}`);
-        } catch {
-          break;
+          r = await serp.getBookingOptions(cur);
+        } catch (e) {
+          if (e instanceof BudgetExceededError) break;
+          throw e;
         }
-        const r = await serp.getBookingOptions(cur);
         ctx.repo.recordRequest(ctx.runId, 'booking_options', { fingerprint: cur.fingerprint }, r);
         out.sellerOptions.push({ legId: cur.id, fingerprint: cur.fingerprint, options: r.observations });
       }

@@ -69,8 +69,9 @@ async function main() {
     process.on('SIGINT', onSignal);
     process.on('SIGTERM', onSignal);
     const repo = new Repository(join(dataDir, mode === 'fixture' ? 'fixture.sqlite' : 'optimizer.sqlite'));
+    let r: Awaited<ReturnType<typeof runScan>>;
     try {
-      const r = await runScan(cfg, {
+      r = await runScan(cfg, {
         mode,
         dryRun,
         allowMetered: a['allow-metered'] === true,
@@ -79,7 +80,12 @@ async function main() {
         skipRefresh: a['no-refresh'] === true,
         serpapiAuth: a['serpapi-auth'] as 'query' | 'mcp' | undefined,
         unverifiedQuotaCap: a['unverified-quota-cap'] !== undefined ? Number(a['unverified-quota-cap']) : undefined,
-      }, repo);
+      }, repo).catch((e) => {
+        // Mark the run failed so the ledger never shows a crashed run as "running"; observations already saved stay usable.
+        const row = repo.latestRun();
+        if (row?.status === 'running') repo.finishRun(row.id, 'failed', new Date().toISOString(), { error: (e as Error).message });
+        throw e;
+      });
       if (dryRun) {
         console.log(['# Dry run — no provider search calls made', '', ...(r.dryRunPlan ?? []), '', ...r.providers.map((p) => `- ${p.provider}: ${p.state} — ${p.detail}`)].join('\n'));
         return;
